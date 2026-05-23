@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Backtest Viewer</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<style>
+:root {
+  --bg:       #0d0f16;
+  --surface:  #151821;
+  --surface2: #1e2130;
+  --border:   #252839;
+  --text:     #e2e8f0;
+  --text2:    #64748b;
+  --blue:     #3b82f6;
+  --orange:   #f97316;
+  --green:    #22c55e;
+  --red:      #ef4444;
+  --yellow:   rgba(234,179,8,0.6);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  min-height: 100vh;
+}
+
+/* ── Header ── */
+header {
+  padding: 12px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+header h1 { font-size: 16px; font-weight: 700; color: var(--text); white-space: nowrap; }
+
+.mode-btns { display: flex; gap: 2px; background: var(--bg); border-radius: 8px; padding: 2px; }
+.btn {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text2);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+.btn:hover { color: var(--text); background: var(--border); }
+.btn.active { background: var(--blue); color: #fff; }
+
+select {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 280px;
+}
+.vs { color: var(--text2); font-weight: 600; font-size: 11px; }
+
+/* ── Layout ── */
+main { padding: 20px; display: flex; flex-direction: column; gap: 16px; max-width: 1600px; }
+
+section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px;
+}
+section h2 {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 14px;
+}
+
+/* ── Stats ── */
+.stats-wrap { display: flex; gap: 20px; }
+.stats-col { flex: 1; min-width: 0; }
+.col-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid;
+}
+.col-label.blue  { color: var(--blue);   border-color: var(--blue); }
+.col-label.orange { color: var(--orange); border-color: var(--orange); }
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.stat-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.stat-lbl { font-size: 10px; color: var(--text2); margin-bottom: 3px; }
+.stat-val { font-size: 17px; font-weight: 700; }
+.stat-val.green  { color: var(--green); }
+.stat-val.red    { color: var(--red); }
+.stat-val.blue   { color: var(--blue); }
+.stat-val.orange { color: var(--orange); }
+
+/* ── Chart ── */
+.chart-wrap { height: 320px; position: relative; }
+
+/* ── Table ── */
+.table-scroll { overflow-x: auto; max-height: 500px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+th {
+  background: var(--surface2);
+  color: var(--text2);
+  font-weight: 600;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 7px 10px;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+}
+td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  color: var(--text);
+}
+tr:hover td { background: var(--surface2); }
+
+/* cell colors */
+.c-long  { color: var(--blue); font-weight: 600; }
+.c-short { color: var(--orange); font-weight: 600; }
+.c-win   { color: var(--green); }
+.c-loss  { color: var(--red); }
+
+/* compare table */
+.cmp-divider { border-left: 2px solid var(--border); }
+.cmp-date td {
+  background: var(--bg);
+  color: var(--text2);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 10px;
+  letter-spacing: 0.04em;
+  border-top: 1px solid var(--border);
+}
+.cmp-header th { font-size: 10px; }
+.cmp-header th.r1 { background: rgba(59,130,246,0.12); color: var(--blue); }
+.cmp-header th.r2 { background: rgba(249,115,22,0.12);  color: var(--orange); }
+td.empty { color: var(--border); }
+
+.no-data {
+  color: var(--text2);
+  text-align: center;
+  padding: 48px 20px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Backtest Viewer</h1>
+  <div class="mode-btns">
+    <button class="btn active" id="btn-normal"  onclick="setMode('normal')">Normal</button>
+    <button class="btn"        id="btn-compare" onclick="setMode('compare')">Compare</button>
+  </div>
+  <select id="sel1" onchange="onSelect()"><option value="">— select result —</option></select>
+  <span class="vs" id="vs-sep" style="display:none">VS</span>
+  <select id="sel2" style="display:none" onchange="onSelect()"><option value="">— select result —</option></select>
+</header>
+
+<main>
+  <div id="placeholder" class="no-data">
+    No results found.<br>
+    Run <code>python3 backtest/run.py</code> then open this page via<br>
+    <code>python3 -m http.server</code> from the repo root.
+  </div>
+
+  <section id="sec-stats" style="display:none">
+    <h2>Trade Summary</h2>
+    <div class="stats-wrap" id="stats-wrap"></div>
+  </section>
+
+  <section id="sec-chart" style="display:none">
+    <h2>Capital Growth</h2>
+    <div class="chart-wrap"><canvas id="cap-chart"></canvas></div>
+  </section>
+
+  <section id="sec-table" style="display:none">
+    <h2>Trade Log</h2>
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────────
+let mode     = 'normal';
+let manifest = [];
+let cache    = {};   // folder → { meta, trades, setup }
+let capChart = null;
+
+// ── Fetch helpers ──────────────────────────────────────────────────────────────
+const fetchJSON = url => fetch(url).then(r => { if (!r.ok) throw url; return r.json(); });
+const fetchText = url => fetch(url).then(r => { if (!r.ok) throw url; return r.text(); });
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  if (lines.length < 2) return [];
+  const heads = lines[0].split(',').map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const vals = line.split(',');
+    const row = {};
+    heads.forEach((h, i) => { row[h] = (vals[i] ?? '').trim(); });
+    return row;
+  }).filter(r => r.id !== '');
+}
+
+// ── Data loading ───────────────────────────────────────────────────────────────
+async function loadResult(folder) {
+  if (cache[folder]) return cache[folder];
+  const base   = `backtest/results/${folder}`;
+  const meta   = await fetchJSON(`${base}/meta.json`);
+  const setup  = await fetchJSON(`${base}/setup.json`);
+  const csv    = await fetchText(`${base}/${meta.coin}_result.csv`);
+  const trades = parseCSV(csv);
+  cache[folder] = { meta, trades, setup };
+  return cache[folder];
+}
+
+async function loadBTCPrice(coin, startDate, endDate) {
+  try {
+    const csv  = await fetchText(`backtest/data/${coin}_1h.csv`);
+    const rows = parseCSV(csv);
+    return rows
+      .filter(r => { const d = (r.datetime || '').slice(0, 10); return d >= startDate && d <= endDate; })
+      .map(r => ({ x: new Date(+r.timestamp), y: +r.close }))
+      .filter(r => !isNaN(r.y));
+  } catch { return []; }
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────────
+function computeStats(trades, initCap) {
+  if (!trades.length) return null;
+  let cap = initCap, peak = initCap, maxDD = 0;
+  const wins   = trades.filter(t => +t.pnl > 0);
+  const losses = trades.filter(t => +t.pnl <= 0);
+  for (const t of trades) {
+    cap += +t.pnl_with_fee;
+    if (cap > peak) peak = cap;
+    const dd = peak - cap;
+    if (dd > maxDD) maxDD = dd;
+  }
+  const avgWin  = wins.length   ? wins.reduce((s,t)=>s+(+t.pnl_with_fee),0)/wins.length   : 0;
+  const avgLoss = losses.length ? losses.reduce((s,t)=>s+(+t.pnl_with_fee),0)/losses.length : 0;
+  const avgRR   = trades.reduce((s,t)=>s+(+t.rr_result||0),0)/trades.length;
+  return {
+    total: trades.length, wins: wins.length, losses: losses.length,
+    winrate: wins.length/trades.length*100, avgRR,
+    initCap, finalCap: cap, totalPnl: cap-initCap,
+    maxDD, avgWin, avgLoss,
+  };
+}
+
+// ── Capital series ─────────────────────────────────────────────────────────────
+function capitalSeries(trades, initCap) {
+  const sorted = [...trades].sort((a,b) => new Date(a.exit_time) - new Date(b.exit_time));
+  const pts = [];
+  let cap = initCap;
+  if (sorted.length) {
+    pts.push({ x: new Date(sorted[0].entry_time.replace(' ','T')), y: initCap });
+    for (const t of sorted) {
+      cap += +t.pnl_with_fee;
+      pts.push({ x: new Date(t.exit_time.replace(' ','T')), y: +cap.toFixed(4) });
+    }
+  }
+  return pts;
+}
+
+// ── Render stats ───────────────────────────────────────────────────────────────
+function card(lbl, val, cls='') {
+  return `<div class="stat-card"><div class="stat-lbl">${lbl}</div><div class="stat-val ${cls}">${val}</div></div>`;
+}
+function f2(n) { return (+n).toFixed(2); }
+function pct(n) { return (+n).toFixed(1) + '%'; }
+
+function renderStatsCol(stats, label, colorCls) {
+  if (!stats) return `<div class="stats-col"><div class="no-data" style="padding:20px">No closed trades</div></div>`;
+  const pnlCls = stats.totalPnl >= 0 ? 'green' : 'red';
+  const wrCls  = stats.winrate >= 50 ? 'green' : 'red';
+  return `
+  <div class="stats-col">
+    ${label ? `<div class="col-label ${colorCls}">${label}</div>` : ''}
+    <div class="stats-grid">
+      ${card('T / W / L', `${stats.total} / ${stats.wins} / ${stats.losses}`, colorCls)}
+      ${card('Winrate',      pct(stats.winrate),             wrCls)}
+      ${card('Avg RR',       stats.avgRR.toFixed(3),         stats.avgRR >= 0 ? 'green' : 'red')}
+      ${card('ทุน',          '$' + f2(stats.initCap))}
+      ${card('Final Capital','$' + f2(stats.finalCap),       pnlCls)}
+      ${card('Total PnL',   (stats.totalPnl>=0?'+':'')+f2(stats.totalPnl), pnlCls)}
+      ${card('Max Drawdown','-$' + f2(stats.maxDD),          'red')}
+      ${card('Avg Win',     '+$' + f2(stats.avgWin),         'green')}
+      ${card('Avg Loss',     '$' + f2(stats.avgLoss),        'red')}
+    </div>
+  </div>`;
+}
+
+// ── Render chart ───────────────────────────────────────────────────────────────
+async function renderChart(d1, d2) {
+  if (capChart) { capChart.destroy(); capChart = null; }
+
+  const allTrades = d1.trades;
+  const startDate = (allTrades[0]?.entry_time || '').slice(0,10);
+  const endDate   = (allTrades[allTrades.length-1]?.exit_time || '').slice(0,10);
+  const btc = await loadBTCPrice(d1.meta.coin, startDate, endDate);
+
+  const datasets = [];
+
+  datasets.push({
+    label: `${d1.meta.folder} Capital`,
+    data: capitalSeries(d1.trades, d1.meta.initial_capital),
+    borderColor: '#3b82f6',
+    backgroundColor: 'rgba(59,130,246,0.06)',
+    fill: true, tension: 0.25, pointRadius: 2.5,
+    yAxisID: 'y',
+  });
+
+  if (d2) {
+    datasets.push({
+      label: `${d2.meta.folder} Capital`,
+      data: capitalSeries(d2.trades, d2.meta.initial_capital),
+      borderColor: '#f97316',
+      backgroundColor: 'rgba(249,115,22,0.06)',
+      fill: true, tension: 0.25, pointRadius: 2.5,
+      yAxisID: 'y',
+    });
+  }
+
+  if (btc.length) {
+    datasets.push({
+      label: d1.meta.coin.toUpperCase() + ' Price',
+      data: btc,
+      borderColor: 'rgba(234,179,8,0.25)',
+      backgroundColor: 'rgba(234,179,8,0.04)',
+      fill: true, tension: 0.1, pointRadius: 0, borderWidth: 1,
+      yAxisID: 'yBTC',
+    });
+  }
+
+  capChart = new Chart(document.getElementById('cap-chart'), {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#64748b', boxWidth: 10, font: { size: 11 } } },
+        tooltip: {
+          backgroundColor: '#151821', borderColor: '#252839', borderWidth: 1,
+          titleColor: '#e2e8f0', bodyColor: '#94a3b8', padding: 10,
+        },
+      },
+      scales: {
+        x: {
+          type: 'time',
+          time: { unit: 'month', tooltipFormat: 'yyyy-MM-dd HH:mm' },
+          grid: { color: '#1e2130' },
+          ticks: { color: '#64748b', font: { size: 10 } },
+        },
+        y: {
+          position: 'left',
+          grid: { color: '#1e2130' },
+          ticks: { color: '#64748b', font: { size: 10 }, callback: v => '$' + (+v).toFixed(0) },
+          title: { display: true, text: 'Capital ($)', color: '#64748b', font: { size: 10 } },
+        },
+        yBTC: {
+          position: 'right',
+          grid: { drawOnChartArea: false },
+          ticks: { color: 'rgba(234,179,8,0.4)', font: { size: 10 },
+                   callback: v => '$' + (+v).toLocaleString() },
+          title: { display: true, text: 'Price ($)', color: 'rgba(234,179,8,0.4)', font: { size: 10 } },
+        },
+      },
+    },
+  });
+}
+
+// ── Normal table ───────────────────────────────────────────────────────────────
+const ALL_COLS = [
+  'id','entry_time','capital_when_open','side','setup','atr','sl_atr','rr_target',
+  'entry_price','sl','tp','vol_size','margin','leverage','risk_usd',
+  'exit_price','exit_time','pnl','fee','pnl_with_fee','rr_result','time_used','peak_capital',
+];
+
+function cellCls(col, val) {
+  if (col === 'side')        return val === 'LONG' ? 'c-long' : 'c-short';
+  if (['pnl','pnl_with_fee','rr_result'].includes(col)) return +val >= 0 ? 'c-win' : 'c-loss';
+  if (col === 'fee')         return 'c-loss';
+  return '';
+}
+
+function normalTable(trades) {
+  const head = ALL_COLS.map(c => `<th>${c}</th>`).join('');
+  const rows = trades.map(t => {
+    const tds = ALL_COLS.map(c => {
+      const v = t[c] ?? '';
+      return `<td class="${cellCls(c,v)}">${v}</td>`;
+    }).join('');
+    return `<tr>${tds}</tr>`;
+  }).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// ── Compare table ──────────────────────────────────────────────────────────────
+const CMP_COLS = ['entry_time','side','setup','entry_price','sl','tp','exit_price','exit_time',
+                  'pnl','fee','pnl_with_fee','rr_result','time_used'];
+
+function compareTable(trades1, trades2) {
+  const byDate = ts => {
+    const g = {};
+    for (const t of ts) {
+      const d = (t.entry_time || '').slice(0,10);
+      (g[d] = g[d]||[]).push(t);
+    }
+    return g;
+  };
+  const g1 = byDate(trades1);
+  const g2 = byDate(trades2);
+  const dates = [...new Set([...Object.keys(g1),...Object.keys(g2)])].sort();
+
+  const thR1 = CMP_COLS.map(c=>`<th class="r1">${c}</th>`).join('');
+  const thR2 = CMP_COLS.map(c=>`<th class="r2 cmp-divider">${c}</th>`).join('');
+  const head = `<thead class="cmp-header"><tr>${thR1}${thR2}</tr></thead>`;
+
+  let body = '';
+  for (const date of dates) {
+    const t1 = g1[date] ?? [];
+    const t2 = g2[date] ?? [];
+    if (!t1.length && !t2.length) continue;
+    const n = Math.max(t1.length, t2.length);
+    body += `<tr class="cmp-date"><td colspan="${CMP_COLS.length*2}">${date}</td></tr>`;
+    for (let i = 0; i < n; i++) {
+      const makeCells = (t, firstBorder='') => {
+        if (!t) return CMP_COLS.map((c,j) => `<td class="empty${j===0?firstBorder:''}">—</td>`).join('');
+        return CMP_COLS.map((c,j) => {
+          const v = t[c] ?? '';
+          const cls = [cellCls(c,v), j===0?firstBorder:''].filter(Boolean).join(' ');
+          return `<td class="${cls}">${v}</td>`;
+        }).join('');
+      };
+      body += `<tr>${makeCells(t1[i])}${makeCells(t2[i],'cmp-divider')}</tr>`;
+    }
+  }
+  return `<table>${head}<tbody>${body}</tbody></table>`;
+}
+
+// ── Main render ────────────────────────────────────────────────────────────────
+async function render() {
+  const f1 = document.getElementById('sel1').value;
+  const f2 = document.getElementById('sel2').value;
+
+  const sections = ['sec-stats','sec-chart','sec-table'];
+  if (!f1) {
+    document.getElementById('placeholder').style.display = 'block';
+    sections.forEach(id => document.getElementById(id).style.display = 'none');
+    return;
+  }
+  document.getElementById('placeholder').style.display = 'none';
+  sections.forEach(id => document.getElementById(id).style.display = 'block');
+
+  const d1 = await loadResult(f1);
+  const d2 = (mode === 'compare' && f2) ? await loadResult(f2) : null;
+
+  // Stats
+  const s1 = computeStats(d1.trades, d1.meta.initial_capital);
+  const s2 = d2 ? computeStats(d2.trades, d2.meta.initial_capital) : null;
+  document.getElementById('stats-wrap').innerHTML =
+    renderStatsCol(s1, d2 ? d1.meta.folder : '', 'blue') +
+    (d2 ? renderStatsCol(s2, d2.meta.folder, 'orange') : '');
+
+  // Chart
+  await renderChart(d1, d2);
+
+  // Table
+  document.getElementById('table-wrap').innerHTML =
+    (mode === 'compare' && d2)
+      ? compareTable(d1.trades, d2.trades)
+      : normalTable(d1.trades);
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-normal').classList.toggle('active',  m === 'normal');
+  document.getElementById('btn-compare').classList.toggle('active', m === 'compare');
+  document.getElementById('sel2').style.display   = m === 'compare' ? '' : 'none';
+  document.getElementById('vs-sep').style.display = m === 'compare' ? '' : 'none';
+  render();
+}
+function onSelect() { render(); }
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+async function init() {
+  try {
+    manifest = await fetchJSON('backtest/results/manifest.json');
+  } catch {
+    return; // placeholder stays visible
+  }
+  if (!manifest.length) return;
+
+  document.getElementById('placeholder').style.display = 'none';
+
+  const sel1 = document.getElementById('sel1');
+  const sel2 = document.getElementById('sel2');
+  for (const m of manifest) {
+    const lbl = `${m.folder} — ${m.coin.toUpperCase()} ${m.created} (${m.total_trades} trades, ${m.winrate}% wr)`;
+    sel1.add(new Option(lbl, m.folder));
+    sel2.add(new Option(lbl, m.folder));
+  }
+  // Auto-load latest result
+  sel1.value = manifest[manifest.length - 1].folder;
+  render();
+}
+
+init();
+</script>
+</body>
+</html>

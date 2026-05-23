@@ -1,0 +1,24 @@
+[
+  {
+    "name": "long_ema_vol",
+    "side": "LONG",
+    "conditions": [
+      ["above_ema_200", "==", 1],
+      ["vol_ratio", ">", 1.1],
+      ["above_bb_upper", "==", 1]
+    ],
+    "sl_atr": 2.0,
+    "rr_target": 3.0
+  },
+  {
+    "name": "short_ema_vol",
+    "side": "SHORT",
+    "conditions": [
+      ["above_ema_200", "==", 0],
+      ["vol_ratio", ">", 2],
+      ["under_bb_lower", "==", 1]
+    ],
+    "sl_atr": 2.0,
+    "rr_target": 2.0
+  }
+]

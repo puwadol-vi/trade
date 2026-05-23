@@ -1,0 +1,20 @@
+# Secrets
+.env
+
+# Runtime state (built on VPS at runtime — not committed)
+runtime/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Logs
+logs/
+*.log
+*.err
+
+# OS
+.DS_Store
